@@ -13,7 +13,7 @@
       "maintainer": true
     }
   ],
-  "version": "5.0.2",
+  "version": "5.0.3",
   "frameworks": "arduino",
   "platforms": ["espressif8266", "espressif32", "raspberrypi"],
   "dependencies": [
