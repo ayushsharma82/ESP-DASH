@@ -28,16 +28,61 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: CI ESP32
+          # Arduino-ESP32 v3 (ESP-IDF 5.5), pinned so new core releases can't break CI unnoticed
+          - name: CI ESP32 | Core v3
             core: esp32:esp32
+            core_version: 3.3.13
             board: esp32:esp32:esp32
             index_url: https://espressif.github.io/arduino-esp32/package_esp32_index.json
-          
-          - name: CI ESP32 (Dev Branch)
+
+          # Arduino-ESP32 v4 (ESP-IDF 6.1). Core v4 is ~65 KB larger than v3, which pushes the
+          # Benchmark example past the default 1.25 MB app partition, so build with Minimal SPIFFS
+          # (1.9 MB app with OTA), same as the PlatformIO CI envs.
+          - name: CI ESP32 | Core v4
             core: esp32:esp32
-            board: esp32:esp32:esp32
+            core_version: 4.0.0
+            board: esp32:esp32:esp32:PartitionScheme=min_spiffs
+            index_url: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+
+          # Latest release or pre-release from the Arduino-ESP32 dev index (unpinned)
+          - name: CI ESP32 | Core Dev
+            core: esp32:esp32
+            board: esp32:esp32:esp32:PartitionScheme=min_spiffs
             index_url: https://espressif.github.io/arduino-esp32/package_esp32_dev_index.json
-          
+
+          # Newer Wi-Fi capable chips. ESP32-C5 needs a bigger app partition even on core v3.
+          # ESP32-C61 is not included: the Arduino-ESP32 board package doesn't ship its libraries.
+          - name: CI ESP32-C5 | Core v3
+            core: esp32:esp32
+            core_version: 3.3.13
+            board: esp32:esp32:esp32c5:PartitionScheme=min_spiffs
+            index_url: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+
+          - name: CI ESP32-C5 | Core v4
+            core: esp32:esp32
+            core_version: 4.0.0
+            board: esp32:esp32:esp32c5:PartitionScheme=min_spiffs
+            index_url: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+
+          - name: CI ESP32-P4 | Core v3
+            core: esp32:esp32
+            core_version: 3.3.13
+            board: esp32:esp32:esp32p4:PartitionScheme=min_spiffs
+            index_url: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+
+          - name: CI ESP32-P4 | Core v4
+            core: esp32:esp32
+            core_version: 4.0.0
+            board: esp32:esp32:esp32p4:PartitionScheme=min_spiffs
+            index_url: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+
+          # ESP32-S31 is only supported from core v4
+          - name: CI ESP32-S31 | Core v4
+            core: esp32:esp32
+            core_version: 4.0.0
+            board: esp32:esp32:esp32s31:PartitionScheme=min_spiffs
+            index_url: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+
           - name: CI Pico W | RP2040+W
             core: rp2040:rp2040
             board: rp2040:rp2040:rpipicow
@@ -52,10 +97,10 @@ jobs:
     
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Arduino Lint
-        uses: arduino/arduino-lint-action@v1
+        uses: arduino/arduino-lint-action@v3
         with:
           library-manager: update
 
@@ -66,18 +111,18 @@ jobs:
         run: arduino-cli core update-index --additional-urls "${{ matrix.index_url }}"
 
       - name: Install core
-        run: arduino-cli core install --additional-urls "${{ matrix.index_url }}" ${{ matrix.core }}
+        run: arduino-cli core install --additional-urls "${{ matrix.index_url }}" "${{ matrix.core }}${{ matrix.core_version && format('@{0}', matrix.core_version) || '' }}"
 
       - name: Install AsyncTCP (ESP32)
         if: ${{ matrix.core == 'esp32:esp32' }}
-        run: ARDUINO_LIBRARY_ENABLE_UNSAFE_INSTALL=true arduino-cli lib install --git-url https://github.com/ESP32Async/AsyncTCP#v3.4.4
+        run: ARDUINO_LIBRARY_ENABLE_UNSAFE_INSTALL=true arduino-cli lib install --git-url https://github.com/ESP32Async/AsyncTCP#v3.4.9
 
       - name: Install RPAsyncTCP (RP2040)
         if: ${{ matrix.core == 'rp2040:rp2040' }}
         run: ARDUINO_LIBRARY_ENABLE_UNSAFE_INSTALL=true arduino-cli lib install --git-url https://github.com/ayushsharma82/RPAsyncTCP#v1.3.2
 
       - name: Install ESPAsyncWebServer
-        run: ARDUINO_LIBRARY_ENABLE_UNSAFE_INSTALL=true arduino-cli lib install --git-url https://github.com/ESP32Async/ESPAsyncWebServer#v3.7.9
+        run: ARDUINO_LIBRARY_ENABLE_UNSAFE_INSTALL=true arduino-cli lib install --git-url https://github.com/ESP32Async/ESPAsyncWebServer#v3.12.0
 
       - name: Install ArduinoJson
         run: ARDUINO_LIBRARY_ENABLE_UNSAFE_INSTALL=true arduino-cli lib install --git-url https://github.com/bblanchon/ArduinoJson#v7.4.2
@@ -100,6 +145,7 @@ jobs:
       - name: Build Interactive
         run: arduino-cli compile --library . --warnings none -b ${{ matrix.board }} "examples/Interactive/Interactive.ino"
 
+
   platformio:
     name: PlatformIO - ${{ matrix.name }}
     runs-on: ubuntu-latest
@@ -107,26 +153,76 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: CI ESP32
+          - name: CI ESP32 | Core v3
             env: ci-esp32
             board: esp32dev
-          
-          - name: CI ESP32-S2
+
+          - name: CI ESP32-S2 | Core v3
             env: ci-esp32
             board: esp32-s2-saola-1
-          
-          - name: CI ESP32-S3
+
+          - name: CI ESP32-S3 | Core v3
             env: ci-esp32
             board: esp32-s3-devkitc-1
-          
-          - name: CI ESP32-C3
+
+          - name: CI ESP32-C3 | Core v3
             env: ci-esp32
             board: esp32-c3-devkitc-02
-          
-          - name: CI ESP32-C6
+
+          - name: CI ESP32-C6 | Core v3
             env: ci-esp32
             board: esp32-c6-devkitc-1
-          
+
+          - name: CI ESP32 | Core v4
+            env: ci-esp32-v4
+            board: esp32dev
+
+          - name: CI ESP32-S2 | Core v4
+            env: ci-esp32-v4
+            board: esp32-s2-saola-1
+
+          - name: CI ESP32-S3 | Core v4
+            env: ci-esp32-v4
+            board: esp32-s3-devkitc-1
+
+          - name: CI ESP32-C3 | Core v4
+            env: ci-esp32-v4
+            board: esp32-c3-devkitc-02
+
+          - name: CI ESP32-C6 | Core v4
+            env: ci-esp32-v4
+            board: esp32-c6-devkitc-1
+
+          - name: CI ESP32-C5 | Core v3
+            env: ci-esp32
+            board: esp32-c5-devkitc-1
+
+          - name: CI ESP32-C5 | Core v4
+            env: ci-esp32-v4
+            board: esp32-c5-devkitc-1
+
+          - name: CI ESP32-P4 | Core v3
+            env: ci-esp32
+            board: esp32-p4
+
+          - name: CI ESP32-P4 | Core v4
+            env: ci-esp32-v4
+            board: esp32-p4
+
+          # ESP32-C61 has no precompiled Arduino libraries, so PlatformIO builds ESP-IDF from source (slower)
+          - name: CI ESP32-C61 | Core v3
+            env: ci-esp32
+            board: esp32-c61-devkitc1
+
+          - name: CI ESP32-C61 | Core v4
+            env: ci-esp32-v4
+            board: esp32-c61-devkitc1
+
+          # ESP32-S31 is only supported from core v4
+          - name: CI ESP32-S31 | Core v4
+            env: ci-esp32-v4
+            board: esp32-s31-coreboard-1
+
           - name: CI Pico W | RP2040+W
             env: ci-rp2040
             board: rpipicow
@@ -139,10 +235,10 @@ jobs:
             platform: https://github.com/maxgerhardt/platform-raspberrypi.git
             opts: "--project-option 'board_build.core=earlephilhower'"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           key: ${{ runner.os }}-pio
           path: |
@@ -150,9 +246,9 @@ jobs:
             ~/.platformio
       
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
-          python-version: "3.x"
+          python-version: "3.14"
 
       - name: Setup PlatformIO
         run: |
