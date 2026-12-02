@@ -154,62 +154,77 @@ jobs:
       matrix:
         include:
           - name: CI ESP32 | Core v3
+            cache_group: v3-xtensa
             env: ci-esp32
             board: esp32dev
 
           - name: CI ESP32-S2 | Core v3
+            cache_group: v3-xtensa
             env: ci-esp32
             board: esp32-s2-saola-1
 
           - name: CI ESP32-S3 | Core v3
+            cache_group: v3-xtensa
             env: ci-esp32
             board: esp32-s3-devkitc-1
 
           - name: CI ESP32-C3 | Core v3
+            cache_group: v3-riscv
             env: ci-esp32
             board: esp32-c3-devkitc-02
 
           - name: CI ESP32-C6 | Core v3
+            cache_group: v3-riscv
             env: ci-esp32
             board: esp32-c6-devkitc-1
 
           - name: CI ESP32 | Core v4
+            cache_group: v4-xtensa
             env: ci-esp32-v4
             board: esp32dev
 
           - name: CI ESP32-S2 | Core v4
+            cache_group: v4-xtensa
             env: ci-esp32-v4
             board: esp32-s2-saola-1
 
           - name: CI ESP32-S3 | Core v4
+            cache_group: v4-xtensa
             env: ci-esp32-v4
             board: esp32-s3-devkitc-1
 
           - name: CI ESP32-C3 | Core v4
+            cache_group: v4-riscv
             env: ci-esp32-v4
             board: esp32-c3-devkitc-02
 
           - name: CI ESP32-C6 | Core v4
+            cache_group: v4-riscv
             env: ci-esp32-v4
             board: esp32-c6-devkitc-1
 
           - name: CI ESP32-C5 | Core v3
+            cache_group: v3-riscv
             env: ci-esp32
             board: esp32-c5-devkitc-1
 
           - name: CI ESP32-C5 | Core v4
+            cache_group: v4-riscv
             env: ci-esp32-v4
             board: esp32-c5-devkitc-1
 
           - name: CI ESP32-P4 | Core v3
+            cache_group: v3-riscv
             env: ci-esp32
             board: esp32-p4
 
           - name: CI ESP32-P4 | Core v4
+            cache_group: v4-riscv
             env: ci-esp32-v4
             board: esp32-p4
 
-          # ESP32-C61 has no precompiled Arduino libraries, so PlatformIO builds ESP-IDF from source (slower)
+          # ESP32-C61 has no precompiled Arduino libraries, so PlatformIO builds ESP-IDF from source (slower).
+          # No cache_group: most of its time is compiling ESP-IDF, which the package cache does not cover.
           - name: CI ESP32-C61 | Core v3
             env: ci-esp32
             board: esp32-c61-devkitc1
@@ -220,16 +235,19 @@ jobs:
 
           # ESP32-S31 is only supported from core v4
           - name: CI ESP32-S31 | Core v4
+            cache_group: v4-riscv
             env: ci-esp32-v4
             board: esp32-s31-coreboard-1
 
           - name: CI Pico W | RP2040+W
+            cache_group: rp2040
             env: ci-rp2040
             board: rpipicow
             platform: https://github.com/maxgerhardt/platform-raspberrypi.git
             opts: "--project-option 'board_build.core=earlephilhower'"
 
           - name: CI Pico 2W | RP2350+W
+            cache_group: rp2350
             env: ci-rp2350
             board: rpipico2w
             platform: https://github.com/maxgerhardt/platform-raspberrypi.git
@@ -237,14 +255,23 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Set up cache
+      - name: Set up pip cache
         uses: actions/cache@v6
         with:
-          key: ${{ runner.os }}-pio
-          path: |
-            ~/.cache/pip
-            ~/.platformio
-      
+          key: ${{ runner.os }}-pip
+          path: ~/.cache/pip
+
+      # ~/.platformio is cached per group of jobs that install the same packages (core version +
+      # toolchain), keyed on platformio.ini so platform bumps start fresh caches. Caches are only
+      # saved from the default branch; PRs and other branches restore them read-only.
+      - name: Restore PlatformIO cache
+        id: pio-cache
+        if: ${{ matrix.cache_group }}
+        uses: actions/cache/restore@v6
+        with:
+          key: ${{ runner.os }}-pio-${{ matrix.cache_group }}-${{ hashFiles('platformio.ini') }}
+          path: ~/.platformio
+
       - name: Setup Python
         uses: actions/setup-python@v7
         with:
@@ -261,3 +288,10 @@ jobs:
       - run: PLATFORMIO_SRC_DIR=examples/Chart PIO_BOARD=${{ matrix.board }} pio run -e ${{ matrix.env }}
       - run: PLATFORMIO_SRC_DIR=examples/Dynamic PIO_BOARD=${{ matrix.board }} pio run -e ${{ matrix.env }}
       - run: PLATFORMIO_SRC_DIR=examples/Interactive PIO_BOARD=${{ matrix.board }} pio run -e ${{ matrix.env }}
+
+      - name: Save PlatformIO cache
+        if: ${{ matrix.cache_group && steps.pio-cache.outputs.cache-hit != 'true' && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+        uses: actions/cache/save@v6
+        with:
+          key: ${{ runner.os }}-pio-${{ matrix.cache_group }}-${{ hashFiles('platformio.ini') }}
+          path: ~/.platformio
